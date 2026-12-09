@@ -647,3 +647,81 @@ describe("Domain error handling", () => {
     expect(blockchain.pendingTransactions).toHaveLength(0);
   });
 });
+describe("Blockchain integrity verification", () => {
+  let app;
+  let blockchain;
+
+  beforeEach(async () => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    app = createApp(blockchain);
+
+    await request(app)
+      .post("/api/transactions")
+      .send({
+        serialNumber: "ROLEX-001",
+        fromAddress: null,
+        toAddress: "Manufacturer",
+        timestamp: 1772188800000,
+      })
+      .expect(201);
+
+    await request(app)
+      .post("/api/mine")
+      .expect(201);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("should confirm blockchain integrity for a valid product", async () => {
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(200);
+    expect(response.body.chainValid).toBe(true);
+    expect(response.body.currentOwner).toBe("Manufacturer");
+  });
+
+  it("should reject verification when blockchain integrity fails", async () => {
+    vi.spyOn(blockchain, "isChainValid")
+      .mockReturnValue(false);
+
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(422);
+
+    expect(response.body).toEqual({
+      error: "Blockchain integrity verification failed.",
+    });
+  });
+
+  it("should reject verification when a stored block is tampered with", async () => {
+    const originalBlock = blockchain.chain[1];
+
+    const tamperedBlock = Object.assign(
+      Object.create(Object.getPrototypeOf(originalBlock)),
+      originalBlock,
+      {
+        hash: "invalid-hash",
+      }
+    );
+
+    blockchain.chain[1] = tamperedBlock;
+
+    expect(blockchain.isChainValid()).toBe(false);
+
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(422);
+
+    expect(response.body.error).toBe(
+      "Blockchain integrity verification failed."
+    );
+  });
+});
