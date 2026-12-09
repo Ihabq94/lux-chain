@@ -8,6 +8,7 @@ export function createBlockchainRouter(blockchain) {
   const controller = createBlockchainController(blockchain);
 
   router.get("/chain", controller.getChain);
+  router.post("/transactions", controller.addTransaction);
 
   return router;
 }
