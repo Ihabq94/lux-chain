@@ -17,6 +17,18 @@ export class OwnershipService {
     return currentOwner;
   }
 
+  getProjectedOwner(serialNumber) {
+    let projectedOwner = this.getCurrentOwner(serialNumber);
+
+    for (const transaction of this.blockchain.pendingTransactions) {
+      if (transaction.serialNumber === serialNumber) {
+        projectedOwner = transaction.toAddress;
+      }
+    }
+
+    return projectedOwner;
+  }
+
   registerProduct(transaction) {
     if (transaction.fromAddress !== null) {
       throw new Error("Registration must have no previous owner.");
@@ -36,7 +48,7 @@ export class OwnershipService {
   }
 
   transferOwnership(transaction) {
-    const currentOwner = this.getCurrentOwner(transaction.serialNumber);
+    const currentOwner = this.getProjectedOwner(transaction.serialNumber);
 
     if (currentOwner === null) {
       throw new Error("Product not found.");
