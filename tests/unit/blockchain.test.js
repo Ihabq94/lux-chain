@@ -46,3 +46,75 @@ describe("Blockchain initialization", () => {
     expect(blockchain.difficulty).toBe(1);
   });
 });
+describe("Pending transactions", () => {
+  it("should add a transaction to the pending pool", () => {
+    const blockchain = new Blockchain();
+
+    const transaction = {
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800000,
+    };
+
+    blockchain.addTransaction(transaction);
+
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+    expect(blockchain.pendingTransactions[0]).toEqual(transaction);
+  });
+
+  it("should preserve the order of pending transactions", () => {
+    const blockchain = new Blockchain();
+
+    const first = {
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800000,
+    };
+
+    const second = {
+      serialNumber: "ROLEX-002",
+      fromAddress: "Manufacturer",
+      toAddress: "Customer",
+      timestamp: 1772188800001,
+    };
+
+    blockchain.addTransaction(first);
+    blockchain.addTransaction(second);
+
+    expect(blockchain.pendingTransactions).toEqual([first, second]);
+  });
+
+  it("should not add pending transactions directly to the chain", () => {
+    const blockchain = new Blockchain();
+
+    blockchain.addTransaction({
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800000,
+    });
+
+    expect(blockchain.chain).toHaveLength(1);
+    expect(blockchain.getLatestBlock().data).toEqual([]);
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+  });
+
+  it("should protect pending transactions from external mutation", () => {
+    const blockchain = new Blockchain();
+
+    const transaction = {
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800000,
+    };
+
+    blockchain.addTransaction(transaction);
+
+    transaction.toAddress = "Unauthorized";
+
+    expect(blockchain.pendingTransactions[0].toAddress).toBe("Dealer");
+  });
+});
