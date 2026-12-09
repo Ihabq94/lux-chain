@@ -25,9 +25,24 @@ export function createBlockchainController(blockchain) {
     return res.status(201).json(block);
   }
 
+  function verifyProduct(req, res) {
+    const serialNumber = req.params.id;
+
+    const currentOwner = ownershipService.getCurrentOwner(serialNumber);
+
+    const history = ownershipService.getProductHistory(serialNumber);
+
+    return res.status(200).json({
+      serialNumber,
+      currentOwner,
+      history,
+    });
+  }
+
   return {
     getChain,
     addTransaction,
     mine,
+    verifyProduct,
   };
 }
