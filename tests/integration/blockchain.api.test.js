@@ -725,3 +725,72 @@ describe("Blockchain integrity verification", () => {
     );
   });
 });
+describe("Internal server error handling", () => {
+  let app;
+  let blockchain;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    app = createApp(blockchain);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("should return HTTP 500 for an unexpected mining error", async () => {
+    vi.spyOn(blockchain, "minePendingTransactions")
+      .mockImplementation(() => {
+        throw new Error("Unexpected internal mining failure");
+      });
+
+    const response = await request(app)
+      .post("/api/mine");
+
+    expect(response.status).toBe(500);
+
+    expect(response.body).toEqual({
+      error: "Internal server error.",
+    });
+  });
+
+  it("should hide sensitive internal error details", async () => {
+    vi.spyOn(blockchain, "minePendingTransactions")
+      .mockImplementation(() => {
+        throw new Error("Sensitive internal system details");
+      });
+
+    const response = await request(app)
+      .post("/api/mine");
+
+    expect(response.status).toBe(500);
+
+    expect(response.text).not.toContain(
+      "Sensitive internal system details"
+    );
+
+    expect(response.body).not.toHaveProperty("stack");
+    expect(response.body).not.toHaveProperty("stackTrace");
+  });
+
+  it("should return JSON when an unexpected error occurs", async () => {
+    vi.spyOn(blockchain, "isChainValid")
+      .mockImplementation(() => {
+        throw new Error("Unexpected verification failure");
+      });
+
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(500);
+
+    expect(response.headers["content-type"]).toMatch(/json/);
+
+    expect(response.body).toEqual({
+      error: "Internal server error.",
+    });
+  });
+});
