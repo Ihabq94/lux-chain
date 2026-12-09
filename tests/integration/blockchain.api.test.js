@@ -480,3 +480,170 @@ describe("Centralized error handling", () => {
     expect(response.headers["content-type"]).toMatch(/json/);
   });
 });
+describe("Domain error handling", () => {
+  let app;
+  let blockchain;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    app = createApp(blockchain);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function createRegistration(overrides = {}) {
+    return {
+      serialNumber: "ROLEX-001",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+      ...overrides,
+    };
+  }
+
+  function createTransfer(overrides = {}) {
+    return {
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800001,
+      ...overrides,
+    };
+  }
+
+  async function registerAndMine() {
+    await request(app)
+      .post("/api/transactions")
+      .send(createRegistration())
+      .expect(201);
+
+    await request(app)
+      .post("/api/mine")
+      .expect(201);
+  }
+
+  it("should reject duplicate confirmed registrations with HTTP 422", async () => {
+    await registerAndMine();
+
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(createRegistration());
+
+    expect(response.status).toBe(422);
+    expect(response.body.error).toBe("Product already exists.");
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should reject duplicate pending registrations with HTTP 422", async () => {
+    await request(app)
+      .post("/api/transactions")
+      .send(createRegistration())
+      .expect(201);
+
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(createRegistration());
+
+    expect(response.status).toBe(422);
+    expect(response.body.error).toBe("Product already exists.");
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+  });
+
+  it("should reject transfers from non-owners with HTTP 422", async () => {
+    await registerAndMine();
+
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(createTransfer({
+        fromAddress: "Unauthorized",
+      }));
+
+    expect(response.status).toBe(422);
+
+    expect(response.body.error).toBe(
+      "Sender is not the current owner."
+    );
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should reject double transfers with HTTP 422", async () => {
+    await registerAndMine();
+
+    await request(app)
+      .post("/api/transactions")
+      .send(createTransfer())
+      .expect(201);
+
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(createTransfer({
+        toAddress: "Ihab",
+      }));
+
+    expect(response.status).toBe(422);
+
+    expect(response.body.error).toBe(
+      "Sender is not the current owner."
+    );
+
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+  });
+
+  it("should reject transfers to the same owner with HTTP 422", async () => {
+    await registerAndMine();
+
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(createTransfer({
+        toAddress: "Manufacturer",
+      }));
+
+    expect(response.status).toBe(422);
+
+    expect(response.body.error).toBe(
+      "Cannot transfer ownership to the same owner."
+    );
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should reject transfers of unknown products with HTTP 404", async () => {
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(createTransfer());
+
+    expect(response.status).toBe(404);
+    expect(response.body.error).toBe("Product not found.");
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should return HTTP 404 when verifying an unknown product", async () => {
+    const response = await request(app)
+      .get("/api/verify/UNKNOWN-001");
+
+    expect(response.status).toBe(404);
+
+    expect(response.body).toEqual({
+      error: "Product not found.",
+    });
+  });
+
+  it("should reject mining an empty pending pool with HTTP 422", async () => {
+    const response = await request(app)
+      .post("/api/mine");
+
+    expect(response.status).toBe(422);
+
+    expect(response.body.error).toBe(
+      "No pending transactions to mine."
+    );
+
+    expect(blockchain.chain).toHaveLength(1);
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+});
