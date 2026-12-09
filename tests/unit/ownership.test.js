@@ -483,3 +483,37 @@ describe("Product ownership history", () => {
     expect(blockchain.isChainValid()).toBe(true);
   });
 });
+describe("Additional ownership service coverage", () => {
+  it("should ignore pending transactions for unrelated products", () => {
+    const blockchain = new Blockchain();
+    const ownershipService = new OwnershipService(blockchain);
+
+    ownershipService.registerProduct({
+      serialNumber: "ROLEX-001",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+    });
+
+    blockchain.minePendingTransactions();
+
+    ownershipService.registerProduct({
+      serialNumber: "OMEGA-002",
+      fromAddress: null,
+      toAddress: "Dealer",
+      timestamp: 1772188800001,
+    });
+
+    expect(
+      ownershipService.getProjectedOwner("ROLEX-001")
+    ).toBe("Manufacturer");
+
+    expect(
+      ownershipService.getProjectedOwner("OMEGA-002")
+    ).toBe("Dealer");
+
+    expect(
+      ownershipService.getProjectedOwner("UNKNOWN-003")
+    ).toBeNull();
+  });
+});

@@ -372,3 +372,31 @@ describe("Block immutability", () => {
     expect(block.data).toHaveLength(1);
   });
 });
+describe("Additional blockchain integrity checks", () => {
+  it("should reject a block with an incorrect index", () => {
+    const blockchain = new Blockchain();
+
+    blockchain.addTransaction({
+      serialNumber: "ROLEX-001",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+    });
+
+    blockchain.minePendingTransactions();
+
+    const originalBlock = blockchain.chain[1];
+
+    const tamperedBlock = Object.assign(
+      Object.create(Object.getPrototypeOf(originalBlock)),
+      originalBlock,
+      {
+        index: 99,
+      }
+    );
+
+    blockchain.chain[1] = tamperedBlock;
+
+    expect(blockchain.isChainValid()).toBe(false);
+  });
+});
