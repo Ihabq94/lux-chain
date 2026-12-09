@@ -47,8 +47,94 @@ describe("GET /api/chain", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(2);
-    expect(response.body[1].data[0].serialNumber).toBe(
-      "ROLEX-001"
-    );
+    expect(response.body[1].data[0].serialNumber).toBe("ROLEX-001");
+  });
+});
+describe("POST /api/transactions", () => {
+  let app;
+  let blockchain;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    app = createApp(blockchain);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function createRegistration() {
+    return {
+      serialNumber: "ROLEX-001",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+    };
+  }
+
+  it("should register a new product through the API", async () => {
+    const transaction = createRegistration();
+
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(transaction);
+
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual(transaction);
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+  });
+
+  it("should add the registration to the pending pool", async () => {
+    const transaction = createRegistration();
+
+    await request(app).post("/api/transactions").send(transaction);
+
+    expect(blockchain.pendingTransactions[0]).toEqual(transaction);
+
+    expect(blockchain.chain).toHaveLength(1);
+  });
+
+  it("should accept a valid ownership transfer", async () => {
+    await request(app).post("/api/transactions").send(createRegistration());
+
+    blockchain.minePendingTransactions();
+
+    const transaction = {
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800001,
+    };
+
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(transaction);
+
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual(transaction);
+
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+    expect(blockchain.pendingTransactions[0]).toEqual(transaction);
+  });
+
+  it("should accept sequential valid pending transactions", async () => {
+    const registration = await request(app)
+      .post("/api/transactions")
+      .send(createRegistration());
+
+    const transfer = await request(app).post("/api/transactions").send({
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800001,
+    });
+
+    expect(registration.status).toBe(201);
+    expect(transfer.status).toBe(201);
+
+    expect(blockchain.pendingTransactions).toHaveLength(2);
+    expect(blockchain.chain).toHaveLength(1);
   });
 });
