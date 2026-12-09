@@ -2,11 +2,13 @@
   "name": "lux-chain",
   "version": "1.0.0",
   "description": "A Proof-of-Work blockchain REST API for luxury product ownership and digital product passport verification.",
-  "main": "index.js",
+  "main": "src/server.js",
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage --coverage.include=\"src/**/*.js\""
+    "test:coverage": "vitest run --coverage --coverage.include=\"src/**/*.js\"",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
   },
   "repository": {
     "type": "git",
