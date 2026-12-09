@@ -196,3 +196,94 @@ describe("Mining pending transactions", () => {
     expect(blockchain.chain).toHaveLength(1);
   });
 });
+describe("Blockchain validation", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function createMinedBlockchain() {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    const blockchain = new Blockchain();
+
+    blockchain.addTransaction({
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800000,
+    });
+
+    blockchain.minePendingTransactions();
+
+    return blockchain;
+  }
+
+  it("should validate a chain containing only the genesis block", () => {
+    const blockchain = new Blockchain();
+
+    expect(blockchain.isChainValid()).toBe(true);
+  });
+
+  it("should validate a correctly mined blockchain", () => {
+    const blockchain = createMinedBlockchain();
+
+    expect(blockchain.isChainValid()).toBe(true);
+  });
+
+  it("should detect tampering with transaction data", () => {
+    const blockchain = createMinedBlockchain();
+
+    blockchain.chain[1].data[0].toAddress = "Unauthorized";
+
+    expect(blockchain.isChainValid()).toBe(false);
+  });
+
+  it("should detect an invalid block hash", () => {
+    const blockchain = createMinedBlockchain();
+
+    blockchain.chain[1].hash = "invalid-hash";
+
+    expect(blockchain.isChainValid()).toBe(false);
+  });
+
+  it("should detect a broken previous hash reference", () => {
+    const blockchain = createMinedBlockchain();
+    const block = blockchain.chain[1];
+
+    block.previousHash = "invalid-previous-hash";
+    block.hash = block.calculateHash();
+    block.mineBlock(blockchain.difficulty);
+
+    expect(blockchain.isChainValid()).toBe(false);
+  });
+
+  it("should reject a block that does not satisfy Proof-of-Work", () => {
+    const blockchain = createMinedBlockchain();
+    const block = blockchain.chain[1];
+
+    do {
+      block.nonce++;
+      block.hash = block.calculateHash();
+    } while (block.hash.startsWith("0"));
+
+    expect(blockchain.isChainValid()).toBe(false);
+  });
+
+  it("should detect tampering with the genesis block", () => {
+    const blockchain = new Blockchain();
+
+    blockchain.chain[0].timestamp = 123456789;
+    blockchain.chain[0].hash =
+      blockchain.chain[0].calculateHash();
+
+    expect(blockchain.isChainValid()).toBe(false);
+  });
+
+  it("should reject an empty blockchain", () => {
+    const blockchain = new Blockchain();
+
+    blockchain.chain = [];
+
+    expect(blockchain.isChainValid()).toBe(false);
+  });
+});
