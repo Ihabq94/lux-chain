@@ -1,5 +1,6 @@
 import { Block } from "./block.js";
 import { getPowDifficulty } from "../config/env.js";
+import { deepFreeze } from "../utils/deepFreeze.js";
 
 export class Blockchain {
   constructor() {
@@ -9,7 +10,7 @@ export class Blockchain {
   }
 
   createGenesisBlock() {
-    return new Block(0, 0, [], "0");
+    return deepFreeze(new Block(0, 0, [], "0"));
   }
 
   getLatestBlock() {
@@ -17,9 +18,7 @@ export class Blockchain {
   }
 
   addTransaction(transaction) {
-    this.pendingTransactions.push(
-      structuredClone(transaction)
-    );
+    this.pendingTransactions.push(structuredClone(transaction));
   }
 
   minePendingTransactions() {
@@ -31,10 +30,12 @@ export class Blockchain {
       this.chain.length,
       Date.now(),
       structuredClone(this.pendingTransactions),
-      this.getLatestBlock().hash
+      this.getLatestBlock().hash,
     );
 
     block.mineBlock(this.difficulty);
+
+    deepFreeze(block);
 
     this.chain.push(block);
     this.pendingTransactions = [];

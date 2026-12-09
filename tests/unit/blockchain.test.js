@@ -201,6 +201,13 @@ describe("Blockchain validation", () => {
     vi.unstubAllEnvs();
   });
 
+  function mutableBlockCopy(block) {
+    return Object.assign(
+      Object.create(Block.prototype),
+      structuredClone(block)
+    );
+  }
+
   function createMinedBlockchain() {
     vi.stubEnv("POW_DIFFICULTY", "1");
 
@@ -233,6 +240,7 @@ describe("Blockchain validation", () => {
   it("should detect tampering with transaction data", () => {
     const blockchain = createMinedBlockchain();
 
+    blockchain.chain[1] = mutableBlockCopy(blockchain.chain[1]);
     blockchain.chain[1].data[0].toAddress = "Unauthorized";
 
     expect(blockchain.isChainValid()).toBe(false);
@@ -241,6 +249,7 @@ describe("Blockchain validation", () => {
   it("should detect an invalid block hash", () => {
     const blockchain = createMinedBlockchain();
 
+    blockchain.chain[1] = mutableBlockCopy(blockchain.chain[1]);
     blockchain.chain[1].hash = "invalid-hash";
 
     expect(blockchain.isChainValid()).toBe(false);
@@ -248,6 +257,8 @@ describe("Blockchain validation", () => {
 
   it("should detect a broken previous hash reference", () => {
     const blockchain = createMinedBlockchain();
+
+    blockchain.chain[1] = mutableBlockCopy(blockchain.chain[1]);
     const block = blockchain.chain[1];
 
     block.previousHash = "invalid-previous-hash";
@@ -259,6 +270,8 @@ describe("Blockchain validation", () => {
 
   it("should reject a block that does not satisfy Proof-of-Work", () => {
     const blockchain = createMinedBlockchain();
+
+    blockchain.chain[1] = mutableBlockCopy(blockchain.chain[1]);
     const block = blockchain.chain[1];
 
     do {
@@ -272,8 +285,10 @@ describe("Blockchain validation", () => {
   it("should detect tampering with the genesis block", () => {
     const blockchain = new Blockchain();
 
+    blockchain.chain[0] = mutableBlockCopy(blockchain.chain[0]);
     blockchain.chain[0].timestamp = 123456789;
-    blockchain.chain[0].hash = blockchain.chain[0].calculateHash();
+    blockchain.chain[0].hash =
+      blockchain.chain[0].calculateHash();
 
     expect(blockchain.isChainValid()).toBe(false);
   });
@@ -286,6 +301,7 @@ describe("Blockchain validation", () => {
     expect(blockchain.isChainValid()).toBe(false);
   });
 });
+   
 describe("Block immutability", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
