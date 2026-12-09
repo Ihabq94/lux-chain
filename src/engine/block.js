@@ -24,4 +24,23 @@ export class Block {
       .update(stableStringify(blockData))
       .digest("hex");
   }
+
+  mineBlock(difficulty) {
+    if (
+      !Number.isInteger(difficulty) ||
+      difficulty < 1 ||
+      difficulty > 4
+    ) {
+      throw new RangeError(
+        "Mining difficulty must be an integer between 1 and 4."
+      );
+    }
+
+    const target = "0".repeat(difficulty);
+
+    while (!this.hash.startsWith(target)) {
+      this.nonce++;
+      this.hash = this.calculateHash();
+    }
+  }
 }
