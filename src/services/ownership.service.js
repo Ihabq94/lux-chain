@@ -16,4 +16,22 @@ export class OwnershipService {
 
     return currentOwner;
   }
+
+  registerProduct(transaction) {
+    if (transaction.fromAddress !== null) {
+      throw new Error("Registration must have no previous owner.");
+    }
+
+    const confirmedOwner = this.getCurrentOwner(transaction.serialNumber);
+
+    const pendingProduct = this.blockchain.pendingTransactions.some(
+      (pending) => pending.serialNumber === transaction.serialNumber,
+    );
+
+    if (confirmedOwner !== null || pendingProduct) {
+      throw new Error("Product already exists.");
+    }
+
+    this.blockchain.addTransaction(transaction);
+  }
 }
