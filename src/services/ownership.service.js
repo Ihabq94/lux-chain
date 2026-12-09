@@ -1,3 +1,5 @@
+import { AppError } from "../errors/AppError.js";
+
 export class OwnershipService {
   constructor(blockchain) {
     this.blockchain = blockchain;
@@ -31,35 +33,49 @@ export class OwnershipService {
 
   registerProduct(transaction) {
     if (transaction.fromAddress !== null) {
-      throw new Error("Registration must have no previous owner.");
+      throw new AppError(
+        "Registration must have no previous owner.",
+        422
+      );
     }
 
-    const confirmedOwner = this.getCurrentOwner(transaction.serialNumber);
+    const confirmedOwner = this.getCurrentOwner(
+      transaction.serialNumber
+    );
 
     const pendingProduct = this.blockchain.pendingTransactions.some(
-      (pending) => pending.serialNumber === transaction.serialNumber,
+      (pending) =>
+        pending.serialNumber === transaction.serialNumber
     );
 
     if (confirmedOwner !== null || pendingProduct) {
-      throw new Error("Product already exists.");
+      throw new AppError("Product already exists.", 422);
     }
 
     this.blockchain.addTransaction(transaction);
   }
 
   transferOwnership(transaction) {
-    const currentOwner = this.getProjectedOwner(transaction.serialNumber);
+    const currentOwner = this.getProjectedOwner(
+      transaction.serialNumber
+    );
 
     if (currentOwner === null) {
-      throw new Error("Product not found.");
+      throw new AppError("Product not found.", 404);
     }
 
     if (transaction.fromAddress !== currentOwner) {
-      throw new Error("Sender is not the current owner.");
+      throw new AppError(
+        "Sender is not the current owner.",
+        422
+      );
     }
 
     if (transaction.toAddress === currentOwner) {
-      throw new Error("Cannot transfer ownership to the same owner.");
+      throw new AppError(
+        "Cannot transfer ownership to the same owner.",
+        422
+      );
     }
 
     this.blockchain.addTransaction(transaction);

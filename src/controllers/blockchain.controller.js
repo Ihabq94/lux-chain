@@ -1,4 +1,5 @@
 import { OwnershipService } from "../services/ownership.service.js";
+import { AppError } from "../errors/AppError.js";
 
 export function createBlockchainController(blockchain) {
   const ownershipService = new OwnershipService(blockchain);
@@ -28,9 +29,15 @@ export function createBlockchainController(blockchain) {
   function verifyProduct(req, res) {
     const serialNumber = req.params.id;
 
-    const currentOwner = ownershipService.getCurrentOwner(serialNumber);
+    const currentOwner =
+      ownershipService.getCurrentOwner(serialNumber);
 
-    const history = ownershipService.getProductHistory(serialNumber);
+    if (currentOwner === null) {
+      throw new AppError("Product not found.", 404);
+    }
+
+    const history =
+      ownershipService.getProductHistory(serialNumber);
 
     return res.status(200).json({
       serialNumber,

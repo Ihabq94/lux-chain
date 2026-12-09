@@ -1,6 +1,7 @@
 import { Block } from "./block.js";
 import { getPowDifficulty } from "../config/env.js";
 import { deepFreeze } from "../utils/deepFreeze.js";
+import { AppError } from "../errors/AppError.js";
 
 export class Blockchain {
   constructor() {
@@ -23,7 +24,7 @@ export class Blockchain {
 
   minePendingTransactions() {
     if (this.pendingTransactions.length === 0) {
-      throw new Error("No pending transactions to mine.");
+      throw new AppError("No pending transactions to mine.", 422);
     }
 
     const block = new Block(
