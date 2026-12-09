@@ -259,3 +259,111 @@ describe("Ownership transfer validation", () => {
     expect(blockchain.pendingTransactions).toHaveLength(0);
   });
 });
+describe("Pending ownership and double transfer prevention", () => {
+  let blockchain;
+  let ownershipService;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    ownershipService = new OwnershipService(blockchain);
+
+    ownershipService.registerProduct({
+      serialNumber: "ROLEX-001",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+    });
+
+    blockchain.minePendingTransactions();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function createTransfer(overrides = {}) {
+    return {
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800001,
+      ...overrides,
+    };
+  }
+
+  it("should return the projected owner after a pending transfer", () => {
+    ownershipService.transferOwnership(createTransfer());
+
+    expect(ownershipService.getProjectedOwner("ROLEX-001")).toBe("Dealer");
+  });
+
+  it("should reject double transfers before mining", () => {
+    ownershipService.transferOwnership(createTransfer());
+
+    expect(() => {
+      ownershipService.transferOwnership(createTransfer({ toAddress: "Ihab" }));
+    }).toThrow("Sender is not the current owner.");
+
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+  });
+
+  it("should allow sequential valid pending transfers", () => {
+    ownershipService.transferOwnership(createTransfer());
+
+    ownershipService.transferOwnership(
+      createTransfer({
+        fromAddress: "Dealer",
+        toAddress: "Ihab",
+        timestamp: 1772188800002,
+      }),
+    );
+
+    expect(blockchain.pendingTransactions).toHaveLength(2);
+
+    expect(ownershipService.getProjectedOwner("ROLEX-001")).toBe("Ihab");
+  });
+
+  it("should keep confirmed and projected ownership separate", () => {
+    ownershipService.transferOwnership(createTransfer());
+
+    expect(ownershipService.getCurrentOwner("ROLEX-001")).toBe("Manufacturer");
+
+    expect(ownershipService.getProjectedOwner("ROLEX-001")).toBe("Dealer");
+  });
+
+  it("should recognize ownership from a pending registration", () => {
+    ownershipService.registerProduct({
+      serialNumber: "ROLEX-002",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800002,
+    });
+
+    expect(ownershipService.getCurrentOwner("ROLEX-002")).toBeNull();
+
+    expect(ownershipService.getProjectedOwner("ROLEX-002")).toBe(
+      "Manufacturer",
+    );
+  });
+
+  it("should confirm sequential ownership transfers after mining", () => {
+    ownershipService.transferOwnership(createTransfer());
+
+    ownershipService.transferOwnership(
+      createTransfer({
+        fromAddress: "Dealer",
+        toAddress: "Ihab",
+        timestamp: 1772188800002,
+      }),
+    );
+
+    blockchain.minePendingTransactions();
+
+    expect(ownershipService.getCurrentOwner("ROLEX-001")).toBe("Ihab");
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+    expect(blockchain.isChainValid()).toBe(true);
+  });
+});
