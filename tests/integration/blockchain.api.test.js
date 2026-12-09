@@ -409,3 +409,74 @@ describe("Transaction input validation", () => {
     expect(blockchain.pendingTransactions).toHaveLength(0);
   });
 });
+describe("Centralized error handling", () => {
+  let app;
+  let blockchain;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    app = createApp(blockchain);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("should return a JSON 404 error for unknown routes", async () => {
+    const response = await request(app)
+      .get("/api/unknown");
+
+    expect(response.status).toBe(404);
+
+    expect(response.headers["content-type"]).toMatch(/json/);
+
+    expect(response.body).toEqual({
+      error: "Route not found.",
+    });
+  });
+
+  it("should return a JSON 404 error for unsupported methods", async () => {
+    const response = await request(app)
+      .delete("/api/chain");
+
+    expect(response.status).toBe(404);
+
+    expect(response.body).toEqual({
+      error: "Route not found.",
+    });
+  });
+
+  it("should handle malformed JSON with HTTP 400", async () => {
+    const response = await request(app)
+      .post("/api/transactions")
+      .set("Content-Type", "application/json")
+      .send('{"serialNumber":');
+
+    expect(response.status).toBe(400);
+
+    expect(response.headers["content-type"]).toMatch(/json/);
+
+    expect(response.body).toEqual({
+      error: "Invalid JSON payload.",
+    });
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should not expose stack traces in error responses", async () => {
+    const response = await request(app)
+      .post("/api/transactions")
+      .set("Content-Type", "application/json")
+      .send('{"invalid":');
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toEqual(expect.any(String));
+
+    expect(response.body).not.toHaveProperty("stack");
+    expect(response.body).not.toHaveProperty("stackTrace");
+
+    expect(response.headers["content-type"]).toMatch(/json/);
+  });
+});
