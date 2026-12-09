@@ -21,4 +21,24 @@ export class Blockchain {
       structuredClone(transaction)
     );
   }
+
+  minePendingTransactions() {
+    if (this.pendingTransactions.length === 0) {
+      throw new Error("No pending transactions to mine.");
+    }
+
+    const block = new Block(
+      this.chain.length,
+      Date.now(),
+      structuredClone(this.pendingTransactions),
+      this.getLatestBlock().hash
+    );
+
+    block.mineBlock(this.difficulty);
+
+    this.chain.push(block);
+    this.pendingTransactions = [];
+
+    return block;
+  }
 }
