@@ -19,8 +19,15 @@ export function createBlockchainController(blockchain) {
     return res.status(201).json(transaction);
   }
 
+  function mine(req, res) {
+    const block = blockchain.minePendingTransactions();
+
+    return res.status(201).json(block);
+  }
+
   return {
     getChain,
     addTransaction,
+    mine,
   };
 }

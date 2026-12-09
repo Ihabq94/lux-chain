@@ -9,6 +9,7 @@ export function createBlockchainRouter(blockchain) {
 
   router.get("/chain", controller.getChain);
   router.post("/transactions", controller.addTransaction);
+  router.post("/mine", controller.mine);
 
   return router;
 }
