@@ -367,3 +367,119 @@ describe("Pending ownership and double transfer prevention", () => {
     expect(blockchain.isChainValid()).toBe(true);
   });
 });
+describe("Product ownership history", () => {
+  let blockchain;
+  let ownershipService;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    ownershipService = new OwnershipService(blockchain);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function registerProduct(serialNumber = "ROLEX-001") {
+    ownershipService.registerProduct({
+      serialNumber,
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+    });
+  }
+
+  function transferProduct(fromAddress, toAddress) {
+    ownershipService.transferOwnership({
+      serialNumber: "ROLEX-001",
+      fromAddress,
+      toAddress,
+      timestamp: 1772188800001,
+    });
+  }
+
+  it("should return an empty history for an unknown product", () => {
+    expect(ownershipService.getProductHistory("UNKNOWN-001")).toEqual([]);
+  });
+
+  it("should return the registration history of a product", () => {
+    registerProduct();
+
+    const block = blockchain.minePendingTransactions();
+
+    const history = ownershipService.getProductHistory("ROLEX-001");
+
+    expect(history).toHaveLength(1);
+
+    expect(history[0]).toEqual({
+      serialNumber: "ROLEX-001",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+      blockIndex: 1,
+      blockHash: block.hash,
+    });
+  });
+
+  it("should return the complete ownership history in order", () => {
+    registerProduct();
+    blockchain.minePendingTransactions();
+
+    transferProduct("Manufacturer", "Dealer");
+    blockchain.minePendingTransactions();
+
+    transferProduct("Dealer", "Ihab");
+    blockchain.minePendingTransactions();
+
+    const history = ownershipService.getProductHistory("ROLEX-001");
+
+    expect(history).toHaveLength(3);
+
+    expect(history.map((entry) => entry.toAddress)).toEqual([
+      "Manufacturer",
+      "Dealer",
+      "Ihab",
+    ]);
+
+    expect(history.map((entry) => entry.blockIndex)).toEqual([1, 2, 3]);
+  });
+
+  it("should exclude transactions belonging to other products", () => {
+    registerProduct("ROLEX-001");
+    registerProduct("ROLEX-002");
+
+    blockchain.minePendingTransactions();
+
+    const history = ownershipService.getProductHistory("ROLEX-001");
+
+    expect(history).toHaveLength(1);
+    expect(history[0].serialNumber).toBe("ROLEX-001");
+  });
+
+  it("should exclude pending transactions from confirmed history", () => {
+    registerProduct();
+    blockchain.minePendingTransactions();
+
+    transferProduct("Manufacturer", "Dealer");
+
+    const history = ownershipService.getProductHistory("ROLEX-001");
+
+    expect(history).toHaveLength(1);
+    expect(history[0].toAddress).toBe("Manufacturer");
+  });
+
+  it("should protect stored history from external modification", () => {
+    registerProduct();
+    blockchain.minePendingTransactions();
+
+    const history = ownershipService.getProductHistory("ROLEX-001");
+
+    history[0].toAddress = "Unauthorized";
+
+    expect(ownershipService.getCurrentOwner("ROLEX-001")).toBe("Manufacturer");
+
+    expect(blockchain.isChainValid()).toBe(true);
+  });
+});
