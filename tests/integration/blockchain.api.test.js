@@ -218,3 +218,119 @@ describe("POST /api/mine", () => {
     expect(response.body[1]).toEqual(mined.body);
   });
 });
+describe("GET /api/verify/:id", () => {
+  let app;
+  let blockchain;
+
+  beforeEach(async () => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    app = createApp(blockchain);
+
+    await request(app)
+      .post("/api/transactions")
+      .send({
+        serialNumber: "ROLEX-001",
+        fromAddress: null,
+        toAddress: "Manufacturer",
+        timestamp: 1772188800000,
+      })
+      .expect(201);
+
+    await request(app)
+      .post("/api/mine")
+      .expect(201);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function transferProduct(fromAddress, toAddress) {
+    await request(app)
+      .post("/api/transactions")
+      .send({
+        serialNumber: "ROLEX-001",
+        fromAddress,
+        toAddress,
+        timestamp: 1772188800001,
+      })
+      .expect(201);
+  }
+
+  it("should verify a registered product", async () => {
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(200);
+    expect(response.body.serialNumber).toBe("ROLEX-001");
+    expect(response.body.currentOwner).toBe("Manufacturer");
+  });
+
+  it("should return the complete product ownership history", async () => {
+    await transferProduct("Manufacturer", "Dealer");
+    await request(app).post("/api/mine").expect(201);
+
+    await transferProduct("Dealer", "Ihab");
+    await request(app).post("/api/mine").expect(201);
+
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(200);
+    expect(response.body.currentOwner).toBe("Ihab");
+    expect(response.body.history).toHaveLength(3);
+
+    expect(
+      response.body.history.map((entry) => entry.toAddress)
+    ).toEqual(["Manufacturer", "Dealer", "Ihab"]);
+  });
+
+  it("should include block verification information", async () => {
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(200);
+    expect(response.body.history[0].blockIndex).toBe(1);
+
+    expect(response.body.history[0].blockHash).toBe(
+      blockchain.chain[1].hash
+    );
+  });
+
+  it("should exclude pending transfers from confirmed history", async () => {
+    await transferProduct("Manufacturer", "Dealer");
+
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(200);
+    expect(response.body.currentOwner).toBe("Manufacturer");
+    expect(response.body.history).toHaveLength(1);
+  });
+
+  it("should return the updated owner after mining", async () => {
+    await transferProduct("Manufacturer", "Dealer");
+
+    await request(app)
+      .post("/api/mine")
+      .expect(201);
+
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(200);
+    expect(response.body.currentOwner).toBe("Dealer");
+    expect(response.body.history).toHaveLength(2);
+  });
+
+  it("should return JSON verification data", async () => {
+    const response = await request(app)
+      .get("/api/verify/ROLEX-001");
+
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toMatch(/json/);
+    expect(Array.isArray(response.body.history)).toBe(true);
+  });
+});
