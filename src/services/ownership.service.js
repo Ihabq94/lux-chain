@@ -4,6 +4,16 @@ export class OwnershipService {
   }
 
   getCurrentOwner(serialNumber) {
-    return null;
+    let currentOwner = null;
+
+    for (const block of this.blockchain.chain) {
+      for (const transaction of block.data) {
+        if (transaction.serialNumber === serialNumber) {
+          currentOwner = transaction.toAddress;
+        }
+      }
+    }
+
+    return currentOwner;
   }
 }
