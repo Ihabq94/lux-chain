@@ -273,8 +273,7 @@ describe("Blockchain validation", () => {
     const blockchain = new Blockchain();
 
     blockchain.chain[0].timestamp = 123456789;
-    blockchain.chain[0].hash =
-      blockchain.chain[0].calculateHash();
+    blockchain.chain[0].hash = blockchain.chain[0].calculateHash();
 
     expect(blockchain.isChainValid()).toBe(false);
   });
@@ -285,5 +284,75 @@ describe("Blockchain validation", () => {
     blockchain.chain = [];
 
     expect(blockchain.isChainValid()).toBe(false);
+  });
+});
+describe("Block immutability", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function createMinedBlock() {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    const blockchain = new Blockchain();
+
+    blockchain.addTransaction({
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800000,
+    });
+
+    return blockchain.minePendingTransactions();
+  }
+
+  it("should freeze the genesis block", () => {
+    const blockchain = new Blockchain();
+
+    expect(Object.isFrozen(blockchain.chain[0])).toBe(true);
+    expect(Object.isFrozen(blockchain.chain[0].data)).toBe(true);
+  });
+
+  it("should freeze a mined block", () => {
+    const block = createMinedBlock();
+
+    expect(Object.isFrozen(block)).toBe(true);
+  });
+
+  it("should prevent modification of a mined block hash", () => {
+    const block = createMinedBlock();
+    const originalHash = block.hash;
+
+    expect(() => {
+      block.hash = "modified-hash";
+    }).toThrow(TypeError);
+
+    expect(block.hash).toBe(originalHash);
+  });
+
+  it("should prevent modification of mined transaction data", () => {
+    const block = createMinedBlock();
+
+    expect(Object.isFrozen(block.data[0])).toBe(true);
+
+    expect(() => {
+      block.data[0].toAddress = "Unauthorized";
+    }).toThrow(TypeError);
+
+    expect(block.data[0].toAddress).toBe("Dealer");
+  });
+
+  it("should prevent adding transactions to a mined block", () => {
+    const block = createMinedBlock();
+
+    expect(Object.isFrozen(block.data)).toBe(true);
+
+    expect(() => {
+      block.data.push({
+        serialNumber: "FAKE-001",
+      });
+    }).toThrow(TypeError);
+
+    expect(block.data).toHaveLength(1);
   });
 });
