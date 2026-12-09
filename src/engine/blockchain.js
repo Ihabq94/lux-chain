@@ -41,4 +41,45 @@ export class Blockchain {
 
     return block;
   }
+
+  isChainValid() {
+    if (this.chain.length === 0) {
+      return false;
+    }
+
+    const genesis = this.chain[0];
+    const expectedGenesis = this.createGenesisBlock();
+
+    if (
+      genesis.hash !== expectedGenesis.hash ||
+      genesis.hash !== genesis.calculateHash()
+    ) {
+      return false;
+    }
+
+    const target = "0".repeat(this.difficulty);
+
+    for (let i = 1; i < this.chain.length; i++) {
+      const currentBlock = this.chain[i];
+      const previousBlock = this.chain[i - 1];
+
+      if (currentBlock.index !== i) {
+        return false;
+      }
+
+      if (currentBlock.hash !== currentBlock.calculateHash()) {
+        return false;
+      }
+
+      if (currentBlock.previousHash !== previousBlock.hash) {
+        return false;
+      }
+
+      if (!currentBlock.hash.startsWith(target)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
 }
