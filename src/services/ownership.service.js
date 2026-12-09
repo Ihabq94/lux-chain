@@ -34,4 +34,22 @@ export class OwnershipService {
 
     this.blockchain.addTransaction(transaction);
   }
+
+  transferOwnership(transaction) {
+    const currentOwner = this.getCurrentOwner(transaction.serialNumber);
+
+    if (currentOwner === null) {
+      throw new Error("Product not found.");
+    }
+
+    if (transaction.fromAddress !== currentOwner) {
+      throw new Error("Sender is not the current owner.");
+    }
+
+    if (transaction.toAddress === currentOwner) {
+      throw new Error("Cannot transfer ownership to the same owner.");
+    }
+
+    this.blockchain.addTransaction(transaction);
+  }
 }
