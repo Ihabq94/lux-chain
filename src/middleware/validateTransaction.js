@@ -1,3 +1,5 @@
+import { AppError } from "../errors/AppError.js";
+
 function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -10,9 +12,9 @@ export function validateTransaction(req, res, next) {
     typeof transaction !== "object" ||
     Array.isArray(transaction)
   ) {
-    return res.status(400).json({
-      error: "Transaction must be a JSON object.",
-    });
+    return next(
+      new AppError("Transaction must be a JSON object.", 400)
+    );
   }
 
   const {
@@ -23,30 +25,30 @@ export function validateTransaction(req, res, next) {
   } = transaction;
 
   if (!isNonEmptyString(serialNumber)) {
-    return res.status(400).json({
-      error: "Serial number must be a non-empty string.",
-    });
+    return next(
+      new AppError("Serial number must be a non-empty string.", 400)
+    );
   }
 
   if (
     fromAddress !== null &&
     !isNonEmptyString(fromAddress)
   ) {
-    return res.status(400).json({
-      error: "Sender must be null or a non-empty string.",
-    });
+    return next(
+      new AppError("Sender must be null or a non-empty string.", 400)
+    );
   }
 
   if (!isNonEmptyString(toAddress)) {
-    return res.status(400).json({
-      error: "Recipient must be a non-empty string.",
-    });
+    return next(
+      new AppError("Recipient must be a non-empty string.", 400)
+    );
   }
 
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) {
-    return res.status(400).json({
-      error: "Timestamp must be a positive safe integer.",
-    });
+    return next(
+      new AppError("Timestamp must be a positive safe integer.", 400)
+    );
   }
 
   req.body = {
