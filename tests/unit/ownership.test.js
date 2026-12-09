@@ -84,3 +84,79 @@ describe("Product ownership state", () => {
     expect(ownershipService.getCurrentOwner("ROLEX-001")).toBe("Manufacturer");
   });
 });
+describe("Product registration", () => {
+  let blockchain;
+  let ownershipService;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    ownershipService = new OwnershipService(blockchain);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function createRegistration(serialNumber = "ROLEX-001") {
+    return {
+      serialNumber,
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+    };
+  }
+
+  it("should register a new product", () => {
+    const transaction = createRegistration();
+
+    ownershipService.registerProduct(transaction);
+
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+    expect(blockchain.pendingTransactions[0]).toEqual(transaction);
+  });
+
+  it("should reject registration of an already confirmed product", () => {
+    ownershipService.registerProduct(createRegistration());
+
+    blockchain.minePendingTransactions();
+
+    expect(() => {
+      ownershipService.registerProduct(createRegistration());
+    }).toThrow("Product already exists.");
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should reject duplicate pending registrations", () => {
+    ownershipService.registerProduct(createRegistration());
+
+    expect(() => {
+      ownershipService.registerProduct(createRegistration());
+    }).toThrow("Product already exists.");
+
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+  });
+
+  it("should allow registration of different products", () => {
+    ownershipService.registerProduct(createRegistration("ROLEX-001"));
+
+    ownershipService.registerProduct(createRegistration("ROLEX-002"));
+
+    expect(blockchain.pendingTransactions).toHaveLength(2);
+  });
+
+  it("should reject registration with a previous owner", () => {
+    const transaction = {
+      ...createRegistration(),
+      fromAddress: "Dealer",
+    };
+
+    expect(() => {
+      ownershipService.registerProduct(transaction);
+    }).toThrow("Registration must have no previous owner.");
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+});
