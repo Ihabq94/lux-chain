@@ -334,3 +334,78 @@ describe("GET /api/verify/:id", () => {
     expect(Array.isArray(response.body.history)).toBe(true);
   });
 });
+describe("Transaction input validation", () => {
+  let app;
+  let blockchain;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    app = createApp(blockchain);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function createTransaction(overrides = {}) {
+    return {
+      serialNumber: "ROLEX-001",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+      ...overrides,
+    };
+  }
+
+  it.each([
+    ["missing serial number", { serialNumber: undefined }],
+    ["empty serial number", { serialNumber: "" }],
+    ["whitespace serial number", { serialNumber: "   " }],
+    ["numeric serial number", { serialNumber: 123 }],
+    ["missing sender", { fromAddress: undefined }],
+    ["invalid sender", { fromAddress: 123 }],
+    ["empty sender", { fromAddress: "" }],
+    ["whitespace sender", { fromAddress: "   " }],
+    ["missing recipient", { toAddress: undefined }],
+    ["null recipient", { toAddress: null }],
+    ["empty recipient", { toAddress: "" }],
+    ["whitespace recipient", { toAddress: "   " }],
+    ["numeric recipient", { toAddress: 123 }],
+    ["missing timestamp", { timestamp: undefined }],
+    ["string timestamp", { timestamp: "1772188800000" }],
+    ["negative timestamp", { timestamp: -1 }],
+    ["decimal timestamp", { timestamp: 1.5 }],
+  ])("should reject %s", async (description, overrides) => {
+    const response = await request(app)
+      .post("/api/transactions")
+      .send(createTransaction(overrides));
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toEqual(expect.any(String));
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+    expect(blockchain.chain).toHaveLength(1);
+  });
+
+  it("should reject an empty transaction body", async () => {
+    const response = await request(app)
+      .post("/api/transactions")
+      .send({});
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toEqual(expect.any(String));
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should reject an array instead of a transaction", async () => {
+    const response = await request(app)
+      .post("/api/transactions")
+      .send([createTransaction()]);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toEqual(expect.any(String));
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+});
