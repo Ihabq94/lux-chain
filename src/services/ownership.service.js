@@ -64,4 +64,22 @@ export class OwnershipService {
 
     this.blockchain.addTransaction(transaction);
   }
+
+  getProductHistory(serialNumber) {
+    const history = [];
+
+    for (const block of this.blockchain.chain) {
+      for (const transaction of block.data) {
+        if (transaction.serialNumber === serialNumber) {
+          history.push({
+            ...structuredClone(transaction),
+            blockIndex: block.index,
+            blockHash: block.hash,
+          });
+        }
+      }
+    }
+
+    return history;
+  }
 }
