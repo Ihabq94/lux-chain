@@ -138,3 +138,83 @@ describe("POST /api/transactions", () => {
     expect(blockchain.chain).toHaveLength(1);
   });
 });
+describe("POST /api/mine", () => {
+  let app;
+  let blockchain;
+
+  beforeEach(async () => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    app = createApp(blockchain);
+
+    await request(app)
+      .post("/api/transactions")
+      .send({
+        serialNumber: "ROLEX-001",
+        fromAddress: null,
+        toAddress: "Manufacturer",
+        timestamp: 1772188800000,
+      })
+      .expect(201);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("should mine pending transactions through the API", async () => {
+    const response = await request(app).post("/api/mine");
+
+    expect(response.status).toBe(201);
+    expect(blockchain.chain).toHaveLength(2);
+    expect(response.body.index).toBe(1);
+  });
+
+  it("should return the mined block with its transactions", async () => {
+    const response = await request(app).post("/api/mine");
+
+    expect(response.status).toBe(201);
+
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].serialNumber).toBe("ROLEX-001");
+
+    expect(response.body.data[0].toAddress).toBe("Manufacturer");
+  });
+
+  it("should produce a valid Proof-of-Work hash", async () => {
+    const response = await request(app).post("/api/mine");
+
+    expect(response.status).toBe(201);
+    expect(response.body.hash).toMatch(/^0[a-f0-9]{63}$/);
+    expect(blockchain.isChainValid()).toBe(true);
+  });
+
+  it("should link the mined block to the previous block", async () => {
+    const previousHash = blockchain.getLatestBlock().hash;
+
+    const response = await request(app).post("/api/mine");
+
+    expect(response.status).toBe(201);
+    expect(response.body.previousHash).toBe(previousHash);
+  });
+
+  it("should clear the pending transaction pool after mining", async () => {
+    const response = await request(app).post("/api/mine");
+
+    expect(response.status).toBe(201);
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should expose the mined block through the chain endpoint", async () => {
+    const mined = await request(app).post("/api/mine");
+
+    expect(mined.status).toBe(201);
+
+    const response = await request(app).get("/api/chain");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(2);
+    expect(response.body[1]).toEqual(mined.body);
+  });
+});
