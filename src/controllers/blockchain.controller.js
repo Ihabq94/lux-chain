@@ -29,6 +29,13 @@ export function createBlockchainController(blockchain) {
   function verifyProduct(req, res) {
     const serialNumber = req.params.id;
 
+    if (!blockchain.isChainValid()) {
+      throw new AppError(
+        "Blockchain integrity verification failed.",
+        422
+      );
+    }
+
     const currentOwner =
       ownershipService.getCurrentOwner(serialNumber);
 
@@ -43,6 +50,7 @@ export function createBlockchainController(blockchain) {
       serialNumber,
       currentOwner,
       history,
+      chainValid: true,
     });
   }
 
