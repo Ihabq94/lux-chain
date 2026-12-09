@@ -27,7 +27,7 @@ describe("Block hashing", () => {
 
     const expectedHash = createHash("sha256")
       .update(
-        '{"data":[],"index":1,"nonce":0,"previousHash":"abc","timestamp":123456789}'
+        '{"data":[],"index":1,"nonce":0,"previousHash":"abc","timestamp":123456789}',
       )
       .digest("hex");
 
@@ -40,14 +40,14 @@ describe("Block hashing", () => {
       1,
       123456789,
       [{ owner: "Ihab", id: "001" }],
-      "abc"
+      "abc",
     );
 
     const second = new Block(
       1,
       123456789,
       [{ id: "001", owner: "Ihab" }],
-      "abc"
+      "abc",
     );
 
     expect(first.hash).toBe(second.hash);
@@ -60,5 +60,44 @@ describe("Block hashing", () => {
     block.nonce++;
 
     expect(block.calculateHash()).not.toBe(originalHash);
+  });
+});
+describe("Proof-of-Work mining", () => {
+  it("should mine a block with the required difficulty", () => {
+    const block = new Block(1, 123456789, [], "abc");
+
+    block.mineBlock(2);
+
+    expect(block.hash.startsWith("00")).toBe(true);
+    expect(block.hash).toBe(block.calculateHash());
+  });
+
+  it("should increment the nonce during mining", () => {
+    const block = new Block(1, 123456789, [], "abc");
+    const originalHash = block.hash;
+
+    block.mineBlock(2);
+
+    expect(block.nonce).toBeGreaterThan(0);
+    expect(block.hash).not.toBe(originalHash);
+  });
+
+  it("should support different difficulty levels", () => {
+    const first = new Block(1, 123456789, [], "abc");
+    const second = new Block(1, 123456789, [], "abc");
+
+    first.mineBlock(1);
+    second.mineBlock(3);
+
+    expect(first.hash.startsWith("0")).toBe(true);
+    expect(second.hash.startsWith("000")).toBe(true);
+  });
+
+  it("should reject invalid mining difficulty", () => {
+    const block = new Block(1, 123456789, [], "abc");
+
+    for (const difficulty of [-1, 0, 1.5, 5, "2", NaN]) {
+      expect(() => block.mineBlock(difficulty)).toThrow(RangeError);
+    }
   });
 });
