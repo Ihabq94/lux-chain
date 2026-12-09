@@ -160,3 +160,102 @@ describe("Product registration", () => {
     expect(blockchain.pendingTransactions).toHaveLength(0);
   });
 });
+describe("Ownership transfer validation", () => {
+  let blockchain;
+  let ownershipService;
+
+  beforeEach(() => {
+    vi.stubEnv("POW_DIFFICULTY", "1");
+
+    blockchain = new Blockchain();
+    ownershipService = new OwnershipService(blockchain);
+
+    ownershipService.registerProduct({
+      serialNumber: "ROLEX-001",
+      fromAddress: null,
+      toAddress: "Manufacturer",
+      timestamp: 1772188800000,
+    });
+
+    blockchain.minePendingTransactions();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function createTransfer(overrides = {}) {
+    return {
+      serialNumber: "ROLEX-001",
+      fromAddress: "Manufacturer",
+      toAddress: "Dealer",
+      timestamp: 1772188800001,
+      ...overrides,
+    };
+  }
+
+  it("should allow a transfer from the current owner", () => {
+    const transaction = createTransfer();
+
+    ownershipService.transferOwnership(transaction);
+
+    expect(blockchain.pendingTransactions).toHaveLength(1);
+    expect(blockchain.pendingTransactions[0]).toEqual(transaction);
+  });
+
+  it("should reject a transfer from a non-owner", () => {
+    const transaction = createTransfer({
+      fromAddress: "Unauthorized",
+    });
+
+    expect(() => {
+      ownershipService.transferOwnership(transaction);
+    }).toThrow("Sender is not the current owner.");
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should reject a transfer of an unknown product", () => {
+    const transaction = createTransfer({
+      serialNumber: "UNKNOWN-001",
+    });
+
+    expect(() => {
+      ownershipService.transferOwnership(transaction);
+    }).toThrow("Product not found.");
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should reject a transfer to the same owner", () => {
+    const transaction = createTransfer({
+      toAddress: "Manufacturer",
+    });
+
+    expect(() => {
+      ownershipService.transferOwnership(transaction);
+    }).toThrow("Cannot transfer ownership to the same owner.");
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+
+  it("should update confirmed ownership after mining", () => {
+    ownershipService.transferOwnership(createTransfer());
+
+    blockchain.minePendingTransactions();
+
+    expect(ownershipService.getCurrentOwner("ROLEX-001")).toBe("Dealer");
+  });
+
+  it("should reject a transfer from the previous owner", () => {
+    ownershipService.transferOwnership(createTransfer());
+
+    blockchain.minePendingTransactions();
+
+    expect(() => {
+      ownershipService.transferOwnership(createTransfer({ toAddress: "Ihab" }));
+    }).toThrow("Sender is not the current owner.");
+
+    expect(blockchain.pendingTransactions).toHaveLength(0);
+  });
+});
